@@ -22,7 +22,7 @@ export async function PUT(request: Request) {
     }
     if (key === "whatsapp") {
       value = value.replace(/\D/g, "");
-      if (value.length < 8) return fail("Numéro WhatsApp trop court.");
+      if (value.length < 8 || value.length > 15) return fail("Numéro WhatsApp invalide.");
     }
     if (key === "brandName" && !value) return fail("Le nom de la boutique est obligatoire.");
     entries.push({ key, value });

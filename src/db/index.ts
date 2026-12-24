@@ -1,24 +1,42 @@
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 
-const databaseUrl = process.env.DATABASE_URL;
-
-if (!databaseUrl) {
-  throw new Error("DATABASE_URL is required");
-}
-
 const globalForDb = globalThis as typeof globalThis & {
-  __arenaNextJsPostgresqlPool?: Pool;
+  __sonoBoutiquePostgresqlPool?: Pool;
 };
 
-export const pool =
-  globalForDb.__arenaNextJsPostgresqlPool ??
-  new Pool({
-    connectionString: databaseUrl,
-  });
+function getPool() {
+  const databaseUrl = process.env.DATABASE_URL;
+  if (!databaseUrl) throw new Error("DATABASE_URL is required");
 
-if (process.env.NODE_ENV !== "production") {
-  globalForDb.__arenaNextJsPostgresqlPool = pool;
+  if (!globalForDb.__sonoBoutiquePostgresqlPool) {
+    globalForDb.__sonoBoutiquePostgresqlPool = new Pool({
+      connectionString: databaseUrl,
+      max: 5,
+      idleTimeoutMillis: 10_000,
+      connectionTimeoutMillis: 5_000,
+    });
+  }
+  return globalForDb.__sonoBoutiquePostgresqlPool;
 }
 
-export const db = drizzle(pool);
+function createDatabase() {
+  return drizzle(getPool());
+}
+
+type Database = ReturnType<typeof createDatabase>;
+let database: Database | undefined;
+
+function getDatabase() {
+  return (database ??= createDatabase());
+}
+
+// Next.js imports route modules while building. Resolve the connection only when
+// a handler actually queries the database, so builds do not need production secrets.
+export const db = new Proxy({} as Database, {
+  get(_target, property) {
+    const connection = getDatabase();
+    const value = Reflect.get(connection, property, connection) as unknown;
+    return typeof value === "function" ? value.bind(connection) : value;
+  },
+}) as Database;

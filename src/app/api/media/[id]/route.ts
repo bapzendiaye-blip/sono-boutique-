@@ -5,6 +5,18 @@ import { uploads } from "@/db/schema";
 
 export const dynamic = "force-dynamic";
 
+function streamBuffer(buffer: Buffer) {
+  let offset = 0;
+  return new ReadableStream<Uint8Array>({
+    pull(controller) {
+      const next = Math.min(offset + 1024 * 1024, buffer.length);
+      controller.enqueue(new Uint8Array(buffer.subarray(offset, next)));
+      offset = next;
+      if (offset >= buffer.length) controller.close();
+    },
+  });
+}
+
 export async function GET(request: Request, context: { params: Promise<{ id: string }> }) {
   const { id } = await context.params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) return new Response(null, { status: 404 });
@@ -37,7 +49,8 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
       .select({ chunk: sql<Buffer>`substring(${uploads.data} from ${start + 1}::int for ${length}::int)` })
       .from(uploads)
       .where(eq(uploads.id, id));
-    return new Response(new Uint8Array(row.chunk), {
+    if (!row) return new Response(null, { status: 404 });
+    return new Response(streamBuffer(row.chunk), {
       status: 206,
       headers: {
         ...headers,
@@ -48,7 +61,8 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
   }
 
   const [file] = await db.select({ data: uploads.data }).from(uploads).where(eq(uploads.id, id));
-  return new Response(new Uint8Array(file.data), {
+  if (!file) return new Response(null, { status: 404 });
+  return new Response(streamBuffer(file.data), {
     headers: { ...headers, "Content-Length": String(meta.size) },
   });
 }

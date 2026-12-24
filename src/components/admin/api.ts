@@ -48,9 +48,33 @@ async function encode(source: CanvasImageSource, width: number, height: number) 
 }
 
 async function send(file: File) {
-  const form = new FormData();
-  form.set("file", file);
-  return (await adminFetch<{ url: string }>("/api/admin/upload", { method: "POST", form })).url;
+  const chunkSize = 3 * 1024 * 1024;
+  if (file.size <= chunkSize) {
+    const form = new FormData();
+    form.set("file", file);
+    return (await adminFetch<{ url: string }>("/api/admin/upload", { method: "POST", form })).url;
+  }
+
+  const uploadId = crypto.randomUUID();
+  const total = Math.ceil(file.size / chunkSize);
+  let url = "";
+  for (let index = 0; index < total; index += 1) {
+    const form = new FormData();
+    form.set("uploadId", uploadId);
+    form.set("index", String(index));
+    form.set("total", String(total));
+    form.set("mime", file.type);
+    form.set("chunk", file.slice(index * chunkSize, Math.min(file.size, (index + 1) * chunkSize)), file.name);
+    const result = await adminFetch<{ done: boolean; url?: string }>("/api/admin/upload-chunk", {
+      method: "POST",
+      form,
+    });
+    if (result.url) url = result.url;
+    if (index === total - 1 && (!result.done || !url)) {
+      throw new Error("Le transfert du fichier ne s'est pas terminé.");
+    }
+  }
+  return url;
 }
 
 export async function uploadImage(file: File) {

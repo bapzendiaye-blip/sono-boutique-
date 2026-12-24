@@ -1,10 +1,12 @@
 import {
   boolean,
+  bigint,
   customType,
   index,
   integer,
   jsonb,
   pgTable,
+  primaryKey,
   serial,
   text,
   timestamp,
@@ -61,6 +63,34 @@ export const uploads = pgTable("uploads", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+/** Chunks temporaires utilisés pour recevoir les médias via les limites Vercel. */
+export const uploadChunks = pgTable(
+  "upload_chunks",
+  {
+    uploadId: uuid("upload_id").notNull(),
+    index: integer("chunk_index").notNull(),
+    total: integer("chunk_total").notNull(),
+    mime: text("mime").notNull(),
+    data: bytea("data").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.uploadId, table.index] }),
+    index("upload_chunks_created_idx").on(table.createdAt),
+  ],
+);
+
+/** Compteurs partagés entre les instances serverless. */
+export const requestLimits = pgTable(
+  "request_limits",
+  {
+    key: text("key").primaryKey(),
+    count: integer("count").notNull(),
+    resetAt: timestamp("reset_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [index("request_limits_reset_idx").on(table.resetAt)],
+);
+
 export const settings = pgTable("settings", {
   key: text("key").primaryKey(),
   value: text("value").notNull(),
@@ -74,7 +104,7 @@ export const orders = pgTable("orders", {
   address: text("address").notNull(),
   note: text("note").notNull().default(""),
   items: jsonb("items").$type<OrderLine[]>().notNull(),
-  total: integer("total").notNull(),
+  total: bigint("total", { mode: "number" }).notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

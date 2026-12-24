@@ -1,12 +1,12 @@
-import { like, sql } from "drizzle-orm";
+import { eq, like, sql } from "drizzle-orm";
 
 import { db } from "@/db";
-import { products } from "@/db/schema";
+import { categories, products } from "@/db/schema";
 import { cleanText, toInteger } from "@/lib/server/http";
 import { slugify, type MediaItem } from "@/lib/shop";
 
 /** Seuls les fichiers importés (ou d'exemple) sont acceptés comme médias. */
-export const LOCAL_MEDIA = /^\/(api\/media\/[0-9a-f-]{36}|demo\/[\w-]+\.(jpg|png|webp|mp4))$/i;
+export const LOCAL_MEDIA = /^\/api\/media\/[0-9a-f-]{36}$/i;
 
 function parseMedia(value: unknown): MediaItem[] {
   if (!Array.isArray(value)) return [];
@@ -35,6 +35,14 @@ export function parseProduct(body: Record<string, unknown>) {
   }
 
   const media = parseMedia(body.media);
+  const rawCategoryId = body.categoryId;
+  const categoryId =
+    rawCategoryId === null || rawCategoryId === undefined || rawCategoryId === ""
+      ? null
+      : toInteger(rawCategoryId, 1, 2_000_000_000);
+  if (rawCategoryId !== null && rawCategoryId !== undefined && rawCategoryId !== "" && categoryId === null) {
+    return { error: "Catégorie invalide." } as const;
+  }
   const variants = Array.isArray(body.variants)
     ? [...new Set(body.variants.map((v) => cleanText(v, 40)).filter(Boolean))].slice(0, 30)
     : [];
@@ -44,7 +52,7 @@ export function parseProduct(body: Record<string, unknown>) {
       name,
       price,
       promoPrice,
-      categoryId: toInteger(body.categoryId, 1, 2_000_000_000),
+      categoryId,
       summary: cleanText(body.summary, 220),
       description: cleanText(body.description, 5000),
       available: body.available !== false,
@@ -56,6 +64,12 @@ export function parseProduct(body: Record<string, unknown>) {
       isDemo: media.some((m) => m.url.startsWith("/demo/")),
     },
   } as const;
+}
+
+export async function categoryExists(id: number | null) {
+  if (id === null) return true;
+  const [category] = await db.select({ id: categories.id }).from(categories).where(eq(categories.id, id)).limit(1);
+  return Boolean(category);
 }
 
 export async function uniqueProductSlug(name: string, ignoreId?: number) {

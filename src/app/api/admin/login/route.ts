@@ -5,7 +5,7 @@ export async function POST(request: Request) {
   if (!adminConfigured()) {
     return fail("Ajoutez la variable ADMIN_PASSWORD (8 caractères minimum) pour activer l'admin.", 503);
   }
-  if (!allowRequest(request, "login", 8, 10 * 60_000)) {
+  if (!(await allowRequest(request, "login", 8, 10 * 60_000))) {
     return fail("Trop de tentatives. Patientez 10 minutes.", 429);
   }
   const body = await readJson(request);

@@ -3,7 +3,7 @@ import { messages } from "@/db/schema";
 import { allowRequest, cleanText, fail, readJson } from "@/lib/server/http";
 
 export async function POST(request: Request) {
-  if (!allowRequest(request, "contact", 5, 10 * 60_000)) {
+  if (!(await allowRequest(request, "contact", 5, 10 * 60_000))) {
     return fail("Trop de messages envoyés. Réessayez dans quelques minutes.", 429);
   }
   const body = await readJson(request);

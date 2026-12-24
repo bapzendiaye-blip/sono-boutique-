@@ -35,9 +35,9 @@ export const getProducts = cache(async (): Promise<Product[]> => {
 
   return rows.map(({ product, category }) => {
     const { categoryId: _categoryId, createdAt, ...rest } = product;
-    // Ancienne vidéo d'exemple absente des assets : ne pas laisser de lecteur cassé.
+    // Les médias d'exemple référencent des fichiers absents du dépôt. Ne pas rendre de 404.
     const media = rest.isDemo
-      ? rest.media.filter((item) => item.url !== "/demo/video-illustration.mp4")
+      ? rest.media.filter((item) => !item.url.startsWith("/demo/"))
       : rest.media;
     return { ...rest, media, createdAt: createdAt.toISOString(), category };
   });

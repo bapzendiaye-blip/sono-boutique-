@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { products } from "@/db/schema";
 import { denyUnlessAdmin } from "@/lib/server/admin-auth";
-import { parseProduct, removeOrphanUploads, uniqueProductSlug } from "@/lib/server/catalog";
+import { categoryExists, parseProduct, removeOrphanUploads, uniqueProductSlug } from "@/lib/server/catalog";
 import { fail, readJson, toInteger } from "@/lib/server/http";
 
 type Context = { params: Promise<{ id: string }> };
@@ -20,6 +20,7 @@ export async function PUT(request: Request, context: Context) {
   if (!id || !body) return fail("Requête invalide.");
   const parsed = parseProduct(body);
   if ("error" in parsed) return fail(parsed.error as string);
+  if (!(await categoryExists(parsed.value.categoryId))) return fail("Catégorie introuvable.");
 
   const [current] = await db.select().from(products).where(eq(products.id, id));
   if (!current) return fail("Produit introuvable.", 404);
